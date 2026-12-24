@@ -71,7 +71,7 @@ test('PUT handler maps boolean values to MAIANA TX commands', async () => {
 
   assert.deepEqual(await call(true), { state: 'COMPLETED', statusCode: 200 });
   assert.deepEqual(await call(false), { state: 'COMPLETED', statusCode: 200 });
-  assert.deepEqual(commands, ['tx on\\r\\n', 'tx off\\r\\n']);
+  assert.deepEqual(commands, ['tx on\r\n', 'tx off\r\n']);
 });
 
 test('PUT handler rejects non-boolean values and reports send errors', async () => {
