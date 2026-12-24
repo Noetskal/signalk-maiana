@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseSentence, validateOptions, stationCommand } = require('../index')._test;
+const { parseSentence, validateOptions, stationCommand, createTransmissionPutHandler } = require('../index')._test;
 
 test('parses PAISYS sentence', () => {
   const p = parseSentence('$PAISYS,11.3.0,4.0.0,SERIAL,STM32L422,1,1*05');
@@ -58,4 +58,30 @@ test('serial-port route uses the public Signal K API and returns inventory only'
   assert.equal(response.serialports[0].serialNumber, 'ABC123');
   assert.equal(Object.hasOwn(response.serialports[0], 'baudRate'), false);
   assert.match(response.note, /does not report configured Signal K provider pipelines/);
+});
+
+
+test('PUT handler maps boolean values to MAIANA TX commands', async () => {
+  const commands = [];
+  const handler = createTransmissionPutHandler(async (command) => { commands.push(command); });
+  const call = (value) => new Promise((resolve) => {
+    const immediate = handler('vessels.self', 'MAIANA.transmission.softwareSwitch', value, resolve);
+    assert.deepEqual(immediate, { state: 'PENDING' });
+  });
+
+  assert.deepEqual(await call(true), { state: 'COMPLETED', statusCode: 200 });
+  assert.deepEqual(await call(false), { state: 'COMPLETED', statusCode: 200 });
+  assert.deepEqual(commands, ['tx on\\r\\n', 'tx off\\r\\n']);
+});
+
+test('PUT handler rejects non-boolean values and reports send errors', async () => {
+  const handler = createTransmissionPutHandler(async () => { throw new Error('UDP unavailable'); });
+  assert.equal(handler('', '', 1, () => {}).statusCode, 400);
+
+  const result = await new Promise((resolve) => {
+    const immediate = handler('', '', true, resolve);
+    assert.deepEqual(immediate, { state: 'PENDING' });
+  });
+  assert.equal(result.statusCode, 503);
+  assert.match(result.message, /UDP unavailable/);
 });
