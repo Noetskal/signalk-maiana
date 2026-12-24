@@ -133,7 +133,7 @@ module.exports = function register(app) {
     lastMessageAt = new Date().toISOString();
     lastError = null;
     app.handleMessage('signalk-maiana', {
-      updates: [{ source: { label: 'MAIANA' }, timestamp: lastMessageAt, values }]
+      updates: [{ $source: 'MAIANA', timestamp: lastMessageAt, values }]
     });
   }
 
