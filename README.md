@@ -9,6 +9,7 @@ Native Signal K server plugin for monitoring and configuring a MAIANA AIS transp
 - Query commands: `station?\r\n`, `tx?\r\n`, `sys?\r\n`
 - Status parsing: `$PAISYS`, `$PAISTN`, `$PAITXCFG`
 - Embedded React configuration panel in Signal K Admin
+- Read-only discovery of physically available serial ports via the Signal K Server API
 - Device status, hardware/firmware identity and TX status
 - Validated station-data command and explicit software-TX control
 
@@ -74,5 +75,6 @@ npm run build
 - Station data is validated before sending.
 - Commands are not acknowledgements; refresh and inspect the device response.
 - The plugin currently does not edit Signal K serial connection settings or restart Signal K.
-- Automatic interface discovery, Signal K serial-pipeline detection, channel noise-floor/last-message diagnostics and firmware flashing are not implemented yet.
+- The serial-device inventory lists hardware ports only. Signal K's public plugin API does not expose the active `pipedProviders` configuration, baud rates or `toStdout` options; therefore automatic matching of a 38400-baud `maianaCommand` pipeline is not implemented. The plugin does not inspect private server internals or read `settings.json` directly.
+- Channel noise-floor/last-message diagnostics and firmware flashing are not implemented yet.
 - The current parser covers the three PAIS status sentences observed in the upstream integration. The OpenPlotter app also reads additional values from Signal K's `vessels.self.MAIANA` tree; those require a separate mapping implementation.
