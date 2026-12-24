@@ -68,6 +68,27 @@ function validateOptions(input) {
   return o;
 }
 
+function createTransmissionPutHandler(sendCommand) {
+  return function transmissionPutHandler(_context, _path, value, callback) {
+    if (typeof value !== 'boolean') {
+      return { state: 'COMPLETED', statusCode: 400, message: 'value must be a boolean' };
+    }
+    if (typeof callback !== 'function') {
+      return { state: 'COMPLETED', statusCode: 500, message: 'Signal K PUT callback is unavailable' };
+    }
+
+    sendCommand(value ? 'tx on\\r\\n' : 'tx off\\r\\n').then(
+      () => callback({ state: 'COMPLETED', statusCode: 200 }),
+      (err) => callback({
+        state: 'COMPLETED',
+        statusCode: 503,
+        message: err && err.message ? err.message : 'Unable to send MAIANA transmission command'
+      })
+    );
+    return { state: 'PENDING' };
+  };
+}
+
 function stationCommand(body) {
   const b = body || {};
   const mmsi = String(b.mmsi || '');
@@ -192,6 +213,16 @@ module.exports = function register(app) {
       return;
     }
     udp = dgram.createSocket('udp4');
+    if (typeof app.registerPutHandler === 'function') {
+      app.registerPutHandler(
+        'vessels.self',
+        'MAIANA.transmission.softwareSwitch',
+        createTransmissionPutHandler((command) => send(command)),
+        'signalk-maiana'
+      );
+    } else {
+      app.setPluginError('Signal K registerPutHandler API is not available; TX PUT control is disabled.');
+    }
     udp.on('error', (err) => { lastError = err.message; });
     connect();
     pollTimer = setInterval(() => refresh().catch((err) => { lastError = err.message; }), options.pollIntervalSeconds * 1000);
@@ -267,4 +298,4 @@ module.exports = function register(app) {
   return plugin;
 };
 
-module.exports._test = { parseSentence, validateOptions, stationCommand };
+module.exports._test = { parseSentence, validateOptions, stationCommand, createTransmissionPutHandler };
