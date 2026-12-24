@@ -27,3 +27,35 @@ test('validates station command input', () => {
   assert.throws(() => stationCommand({ mmsi: '123' }), /MMSI/);
   assert.throws(() => stationCommand({ mmsi: '211000001', vesselName: 'BAD,NAME' }), /Vessel name/);
 });
+
+
+test('serial-port route uses the public Signal K API and returns inventory only', async () => {
+  const plugin = require('../index')({
+    getSerialPorts: async () => ({
+      byId: ['/dev/serial/by-id/usb-MAIANA'],
+      byPath: ['/dev/serial/by-path/platform-serial'],
+      byOpenPlotter: [],
+      serialports: [{
+        path: '/dev/ttyUSB0',
+        manufacturer: 'Example',
+        serialNumber: 'ABC123',
+        vendorId: '1234',
+        productId: '5678',
+        baudRate: 38400
+      }]
+    })
+  });
+  let handler;
+  plugin.registerWithRouter({ get: (path, fn) => { if (path === '/serial-ports') handler = fn; } });
+  let response;
+  const res = {
+    json: value => { response = value; return res; },
+    status: code => { res.statusCode = code; return res; }
+  };
+  await handler({}, res);
+  assert.deepEqual(response.byId, ['/dev/serial/by-id/usb-MAIANA']);
+  assert.equal(response.serialports[0].path, '/dev/ttyUSB0');
+  assert.equal(response.serialports[0].serialNumber, 'ABC123');
+  assert.equal(Object.hasOwn(response.serialports[0], 'baudRate'), false);
+  assert.match(response.note, /does not report configured Signal K provider pipelines/);
+});
