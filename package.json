@@ -14,10 +14,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "lint": "node --check index.js && node --check webpack.config.js",
-    "test": "node --test",
     "build": "webpack --config webpack.config.js",
-    "prepublishOnly": "npm test && npm run build"
+    "lint": "node --check index.js && node --check webpack.config.js",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm test && npm run build",
+    "test": "node --test"
   },
   "devDependencies": {
     "@babel/core": "7.26.10",
