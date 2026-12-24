@@ -24,6 +24,8 @@ export default function PluginConfigurationPanel({ configuration, save }) {
   const [config, setConfig] = useState(() => ({ ...DEFAULTS, ...(configuration || {}) }));
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
+  const [serialPorts, setSerialPorts] = useState(null);
+  const [serialPortsError, setSerialPortsError] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [station, setStation] = useState({ mmsi: '', vesselName: '', callSign: '', vesselType: 37, loa: '', beam: '', portOffset: 0, bowOffset: 0 });
@@ -57,6 +59,20 @@ export default function PluginConfigurationPanel({ configuration, save }) {
     const timer = setInterval(loadStatus, 5000);
     return () => clearInterval(timer);
   }, [loadStatus]);
+
+  const loadSerialPorts = useCallback(async () => {
+    try {
+      const response = await fetch(API + '/serial-ports', { credentials: 'include' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
+      setSerialPorts(result);
+      setSerialPortsError('');
+    } catch (error) {
+      setSerialPortsError(error.message || 'Serielle Geräte konnten nicht ermittelt werden');
+    }
+  }, []);
+
+  useEffect(() => { loadSerialPorts(); }, [loadSerialPorts]);
 
   const request = async (path, body = {}) => {
     setBusy(true); setNotice('');
@@ -123,6 +139,24 @@ export default function PluginConfigurationPanel({ configuration, save }) {
       <button type="button" disabled={busy} onClick={() => {
         if (window.confirm('Stationsdaten an den MAIANA-Transponder senden?')) request('/station', station);
       }} style={{ marginTop: 12 }}>Stationsdaten senden</button>
+    </section>
+
+    <section style={section}>
+      <h3 style={{ marginTop: 0 }}>Erkannte serielle Geräte</h3>
+      <p style={{ opacity: .75 }}>Read-only-Auflistung der vom Betriebssystem erkannten seriellen Schnittstellen. Das ist keine Aussage darüber, welche davon Signal K aktuell verwendet.</p>
+      <button type="button" onClick={loadSerialPorts}>Geräteliste aktualisieren</button>
+      {serialPortsError && <p role="alert" style={{ color: '#c44' }}>{serialPortsError}</p>}
+      {serialPorts && <>
+        {serialPorts.serialports?.length > 0 ? <div style={{ ...grid, marginTop: 12 }}>
+          {serialPorts.serialports.map((port, index) => <div key={port.path || index} style={{ padding: 10, border: '1px solid var(--border-color, #888)', borderRadius: 6 }}>
+            <strong>{port.path || 'Unbekannter Port'}</strong>
+            <div style={{ fontSize: 12, opacity: .75 }}>{[port.manufacturer, port.serialNumber && ('SN: ' + port.serialNumber), port.vendorId && ('VID: ' + port.vendorId), port.productId && ('PID: ' + port.productId)].filter(Boolean).join(' · ') || 'Keine Zusatzinformationen'}</div>
+          </div>)}
+        </div> : <p>Keine seriellen Geräte über die Portliste gemeldet.</p>}
+        {serialPorts.byId?.length > 0 && <p><strong>/dev/serial/by-id:</strong> {serialPorts.byId.join(', ')}</p>}
+        {serialPorts.byPath?.length > 0 && <p><strong>/dev/serial/by-path:</strong> {serialPorts.byPath.join(', ')}</p>}
+        <small style={{ opacity: .7 }}>{serialPorts.note}</small>
+      </>}
     </section>
 
     <section style={section}>
