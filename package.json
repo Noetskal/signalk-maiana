@@ -1,0 +1,13 @@
+{
+  "name": "signalk-maiana",
+  "version": "0.1.0",
+  "description": "Signal K plugin for the MAIANA AIS transponder",
+  "main": "index.js",
+  "keywords": ["signalk-node-server-plugin", "maiana", "ais"],
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "lint": "node --check index.js",
+    "test": "node --test"
+  }
+}
