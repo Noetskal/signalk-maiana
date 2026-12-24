@@ -214,6 +214,30 @@ module.exports = function register(app) {
   };
 
   plugin.registerWithRouter = (router) => {
+    router.get('/serial-ports', async (_req, res) => {
+      try {
+        if (typeof app.getSerialPorts !== 'function') {
+          return res.status(501).json({ error: 'Signal K serial-port discovery is not available on this server.' });
+        }
+        const ports = await app.getSerialPorts();
+        return res.json({
+          byId: Array.isArray(ports.byId) ? ports.byId : [],
+          byPath: Array.isArray(ports.byPath) ? ports.byPath : [],
+          byOpenPlotter: Array.isArray(ports.byOpenPlotter) ? ports.byOpenPlotter : [],
+          serialports: Array.isArray(ports.serialports) ? ports.serialports.map((port) => ({
+            path: port.path || '',
+            manufacturer: port.manufacturer || '',
+            serialNumber: port.serialNumber || '',
+            pnpId: port.pnpId || '',
+            vendorId: port.vendorId || '',
+            productId: port.productId || ''
+          })) : [],
+          note: 'Physical serial-port inventory only; this does not report configured Signal K provider pipelines or baud rates.'
+        });
+      } catch (err) {
+        return res.status(503).json({ error: err.message || 'Unable to enumerate serial ports.' });
+      }
+    });
     router.get('/status', (_req, res) => res.json({
       enabled: options.enabled, host: options.host,
       commandPort: options.commandPort, statusPort: options.statusPort,
