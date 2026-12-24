@@ -54,6 +54,12 @@ The plugin registers admin-protected endpoints:
 - `POST /station`
 - `POST /transmission` with JSON `{"state":"on"}` or `{"state":"off"}`
 
+The plugin also registers a native Signal K PUT handler for `vessels.self.MAIANA.transmission.softwareSwitch`:
+
+- `PUT /signalk/v1/api/vessels/self/MAIANA/transmission/softwareSwitch` with `{"value":true}` sends `tx on`.
+- The same path with `{"value":false}` sends `tx off`.
+- Only JSON booleans are accepted. Signal K reports the action as pending until the UDP send completes. A completed request confirms that the command was handed to the local UDP stack, not that the transponder has changed state; verify the reported value from `$PAITXCFG`.
+
 The Signal K plugin router mounts these under `/plugins/signalk-maiana`.
 
 ## Signal K data
