@@ -77,7 +77,7 @@ function createTransmissionPutHandler(sendCommand) {
       return { state: 'COMPLETED', statusCode: 500, message: 'Signal K PUT callback is unavailable' };
     }
 
-    sendCommand(value ? 'tx on\\r\\n' : 'tx off\\r\\n').then(
+    sendCommand(value ? 'tx on\r\n' : 'tx off\r\n').then(
       () => callback({ state: 'COMPLETED', statusCode: 200 }),
       (err) => callback({
         state: 'COMPLETED',
