@@ -12,12 +12,54 @@
     ['name', 'Vessel name', { maxLength: 20 }],
     ['callsign', 'Call sign', { maxLength: 7 }],
     ['type', 'Vessel type'],
-    ['length', 'Length (m)', { inputMode: 'numeric' }],
-    ['beam', 'Beam (m)', { inputMode: 'numeric' }],
-    ['portOffset', 'GPS antenna from port side (m)', { inputMode: 'numeric' }],
-    ['bowOffset', 'GPS antenna from bow (m)', { inputMode: 'numeric' }]
+    ['length', 'Length', { inputMode: 'numeric' }, 'm'],
+    ['beam', 'Beam', { inputMode: 'numeric' }, 'm'],
+    ['portOffset', 'GPS from port side', { inputMode: 'numeric' }, 'm, distance of the antenna'],
+    ['bowOffset', 'GPS from bow', { inputMode: 'numeric' }, 'm, distance of the antenna']
   ]
   var TYPES = [['36', 'Sailing'], ['37', 'Pleasure craft'], ['30', 'Fishing'], ['34', 'Diving']]
+
+  var GREEN = '#10b981'
+  var RED = '#ef4444'
+  var BLUE = '#3b82f6'
+  var GREY = '#9ca3af'
+  var S = {
+    root: { maxWidth: 640, fontSize: 14, color: '#333' },
+    section: { margin: '28px 0 10px', fontSize: 13, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#777' },
+    card: { padding: '14px 18px', background: '#f8f9fa', border: '1px solid #dfe3e6', borderRadius: 10 },
+    status: { display: 'flex', alignItems: 'center', gap: 14 },
+    icon: { width: 44, height: 44, flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 10, background: '#0369a1', color: '#fff', fontWeight: 700 },
+    title: { fontSize: 16, fontWeight: 600 },
+    meta: { fontSize: 12, color: '#6b7280', overflowWrap: 'anywhere' },
+    dot: { width: 10, height: 10, flex: 'none', borderRadius: '50%', display: 'inline-block' },
+    grid: { display: 'flex', flexWrap: 'wrap', gap: 10, margin: '10px 0' },
+    stat: { flex: '1 1 120px', textAlign: 'center' },
+    statValue: { fontSize: 22, fontWeight: 700 },
+    half: { flex: '1 1 220px', minWidth: 0 },
+    cardHead: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+    row: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', minHeight: 34, marginBottom: 6 },
+    label: { flex: '0 0 180px', fontWeight: 500, color: '#555' },
+    value: { overflowWrap: 'anywhere' },
+    hint: { fontSize: 12, color: '#6b7280' },
+    input: { width: 200, maxWidth: '100%', padding: '6px 10px', border: '1px solid #ccc', borderRadius: 6, background: '#fff', color: '#333' },
+    short: { width: 80 },
+    checkbox: { width: 16, height: 16 },
+    actions: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+    button: { padding: '6px 14px', borderRadius: 6, border: '1px solid transparent', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+    primary: { background: '#2563eb', color: '#fff' },
+    secondary: { background: '#eef2f6', borderColor: '#d5dde5', color: '#374151' },
+    disabled: { opacity: 0.5, cursor: 'not-allowed' },
+    steps: { margin: '6px 0 0', paddingLeft: 18, fontSize: 13 },
+    code: { display: 'block', margin: '4px 0 8px', padding: '6px 10px', background: '#fff', border: '1px solid #dfe3e6', borderRadius: 6, color: '#333', userSelect: 'all', whiteSpace: 'pre-wrap' },
+    notice: { marginTop: 10, padding: '10px 14px', borderRadius: 8, border: '1px solid', fontSize: 13 },
+    info: { background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af' },
+    good: { background: '#ecfdf5', borderColor: '#a7f3d0', color: '#065f46' },
+    warn: { background: '#fffbeb', borderColor: '#fde68a', color: '#92400e' },
+    bad: { background: '#fef2f2', borderColor: '#fecaca', color: '#991b1b' },
+    toastArea: { position: 'fixed', right: 24, bottom: 24, maxWidth: 'calc(100vw - 48px)', zIndex: 1050 },
+    toast: { display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)' },
+    close: { border: 0, background: 'none', color: 'inherit', fontSize: 18, lineHeight: 1, cursor: 'pointer' }
+  }
 
   function call (path, body) {
     var options = { credentials: 'include' }
@@ -51,9 +93,13 @@
     var stateHook = React.useState(null)
     var data = stateHook[0]
     var setData = stateHook[1]
-    var messageHook = React.useState('')
+    var messageHook = React.useState(null)
     var message = messageHook[0]
     var setMessage = messageHook[1]
+    // Why the state could not be loaded
+    var problemHook = React.useState(null)
+    var problem = problemHook[0]
+    var setProblem = problemHook[1]
     var workingHook = React.useState(false)
     var working = workingHook[0]
     var setWorking = workingHook[1]
@@ -86,11 +132,14 @@
       var timer = null
       function update () {
         var next = busy.current ? Promise.resolve() : call('/state').then(function (d) {
-          if (alive && !busy.current) setData(d)
+          if (alive && !busy.current) {
+            setData(d)
+            setProblem(null)
+          }
         }, function (e) {
           if (alive && !busy.current) {
             setData(null)
-            setMessage(e.message)
+            setProblem(e.message)
           }
         })
         next.then(function () { if (alive) timer = setTimeout(update, 3000) })
@@ -105,13 +154,13 @@
     function act (path, body, done) {
       busy.current = true
       setWorking(true)
-      setMessage('Waiting for the MAIANA to confirm …')
+      setMessage({ text: 'Waiting for the MAIANA to confirm …', look: 'info' })
       call(path, body).then(function (d) {
         setData(d)
         if (path !== '/tx') setEdited(null)
-        setMessage(done)
+        setMessage({ text: done, look: 'good' })
       }, function (e) {
-        setMessage('Not confirmed: ' + e.message)
+        setMessage({ text: 'Not confirmed: ' + e.message, look: 'bad' })
       }).then(function () {
         busy.current = false
         setWorking(false)
@@ -121,129 +170,164 @@
     var tx = (online && data.tx) || {}
     var system = (data && data.system) || {}
     var form = edited || stationForm(data && data.station)
+    var limit = (data && data.noiseLimit) || 64
 
-    function yes (v) { return v === undefined ? '–' : v ? 'yes' : 'no' }
-    function lastSent (channel) {
-      var last = data && data.lastTx && data.lastTx[channel]
-      return last ? 'message ' + last.messageType + ' at ' + new Date(last.time).toLocaleString('en-GB') : undefined
-    }
-    function radio (channel) {
-      var values = (data && data.noiseHistory && data.noiseHistory[channel]) || []
-      var limit = (data && data.noiseLimit) || 64
-      if (!online || !values.length) return h('tr', { key: channel }, h('th', null, channel), h('td', { colSpan: 5 }, 'no measurement yet'))
-      var current = values[values.length - 1]
-      var max = Math.max.apply(null, values)
-      var average = Math.round(values.reduce(function (a, b) { return a + b }, 0) / values.length)
-      var high = values.filter(function (v) { return v > limit }).length
-      var top = Math.max(max, limit) + 10
-      var y = function (v) { return 30 - v / top * 30 }
-      return h('tr', { key: channel },
-        h('th', null, channel),
-        h('td', { className: current > limit ? 'text-danger fw-bold' : 'text-success' }, current > limit ? 'Interference' : high ? 'OK now, was high' : 'OK'),
-        h('td', null, current),
-        h('td', null, average + ' / ' + max),
-        h('td', null, high + ' of ' + values.length),
-        h('td', null, h('svg', { width: 120, height: 30, viewBox: '0 0 120 30', role: 'img', 'aria-label': 'Noise history channel ' + channel },
-          h('line', { x1: 0, x2: 120, y1: y(limit), y2: y(limit), stroke: 'red', strokeDasharray: '3 3' }),
-          h('polyline', { fill: 'none', stroke: 'currentColor', points: values.map(function (v, i) { return (120 - (values.length - 1 - i)) + ',' + y(v) }).join(' ') }))))
-    }
-    function table (rows) {
-      return h('table', { className: 'table table-sm' }, h('tbody', null, rows.map(function (r) {
-        return h('tr', { key: r[0] }, h('th', null, r[0]), h('td', null, r[1] === undefined || r[1] === '' ? '–' : r[1]))
-      })))
-    }
-    function button (label, onClick, style, disabled) {
-      return h('button', { type: 'button', className: 'btn btn-' + style + ' me-2 mb-2', disabled: working || disabled, onClick: onClick }, label)
-    }
-    function field (label, control, key) {
-      return h('label', { key: key, className: 'd-block mb-2' }, label, control)
-    }
+    function either (v, on, off) { return v === undefined ? '–' : v ? on : off }
+    function time (t) { return new Date(t).toLocaleString('en-GB') }
     function set (name, value) {
       var next = Object.assign({}, form)
       next[name] = value
       setEdited(next)
     }
 
+    // Building blocks
+    function section (title) {
+      return h('h6', { style: S.section }, title)
+    }
+    function button (label, onClick, kind, disabled) {
+      var off = working || disabled
+      return h('button', { type: 'button', disabled: off, onClick: onClick, style: Object.assign({}, S.button, S[kind], off ? S.disabled : null) }, label)
+    }
+    function row (label, content) {
+      return h('div', { key: label, style: S.row }, h('span', { style: S.label }, label), h('span', { style: S.value }, content))
+    }
+    function field (label, control, hint) {
+      return h('label', { key: label, style: S.row }, h('span', { style: S.label }, label), control, hint && h('span', { style: S.hint }, hint))
+    }
+    function stat (label, value, color) {
+      return h('div', { key: label, style: Object.assign({}, S.card, S.stat) },
+        h('div', { style: Object.assign({}, S.statValue, color ? { color: color } : null) }, value),
+        h('div', { style: S.meta }, label))
+    }
+    function notice (key, text, colors) {
+      return h('div', { key: key, style: Object.assign({}, S.notice, colors) }, text)
+    }
+
+    // Radio interference
+    function noise (channel) {
+      var values = (online && data.noiseHistory && data.noiseHistory[channel]) || []
+      if (!values.length) return null
+      return {
+        values: values,
+        now: values[values.length - 1],
+        max: Math.max.apply(null, values),
+        average: Math.round(values.reduce(function (a, b) { return a + b }, 0) / values.length),
+        high: values.filter(function (v) { return v > limit }).length
+      }
+    }
+    function noiseColor (n) { return !n ? undefined : n.now > limit ? RED : GREEN }
+    function noiseCard (channel) {
+      var n = noise(channel)
+      var title = h('div', { style: S.cardHead },
+        h('strong', null, 'Channel ' + channel),
+        n && h('span', { style: { color: noiseColor(n), fontSize: 13 } }, n.now > limit ? 'Interference' : n.high ? 'OK now, was high' : 'OK'))
+      if (!n) return h('div', { key: channel, style: Object.assign({}, S.card, S.half) }, title, h('div', { style: S.meta }, 'No measurement yet'))
+      var top = Math.max(n.max, limit) + 10
+      var y = function (v) { return 40 - v / top * 40 }
+      return h('div', { key: channel, style: Object.assign({}, S.card, S.half) }, title,
+        h('svg', { viewBox: '0 0 120 40', preserveAspectRatio: 'none', style: { width: '100%', height: 48, display: 'block', margin: '8px 0' }, role: 'img', 'aria-label': 'Noise history channel ' + channel },
+          h('line', { x1: 0, x2: 120, y1: y(limit), y2: y(limit), stroke: RED, strokeDasharray: '3 3', vectorEffect: 'non-scaling-stroke' }),
+          h('polyline', { fill: 'none', stroke: BLUE, strokeWidth: 2, vectorEffect: 'non-scaling-stroke', points: n.values.map(function (v, i) { return (120 - (n.values.length - 1 - i)) + ',' + y(v) }).join(' ') })),
+        h('div', { style: S.meta }, 'Average ' + n.average + ' · Max ' + n.max + ' · High ' + n.high + ' of ' + n.values.length))
+    }
+
+    // Requirements
     function requirement (r) {
-      var badge = { ok: ['success', 'OK'], fail: ['danger', 'To do'], unknown: ['secondary', 'Not checked'] }[r.status]
-      return h('li', { key: r.id, className: 'mb-2' },
-        h('span', { className: 'badge me-2 text-bg-' + badge[0] }, badge[1]),
-        h('strong', null, r.label), h('span', { className: 'text-muted' }, ' – ' + r.detail),
-        r.steps.length > 0 && h('ol', { className: 'mt-1' }, r.steps.map(function (s, i) {
-          return h('li', { key: i }, s.text, s.code && h('pre', { className: 'mb-1 user-select-all' }, h('code', null, s.code)))
-        })))
+      var look = { ok: [GREEN, 'OK'], fail: [RED, 'To do'], unknown: [GREY, 'Not checked'] }[r.status]
+      return h('div', { key: r.id, style: { marginTop: 12 } },
+        h('div', { style: { display: 'flex', gap: 10, alignItems: 'baseline' } },
+          h('span', { style: Object.assign({}, S.dot, { background: look[0] }), role: 'img', 'aria-label': look[1] }),
+          h('div', { style: { minWidth: 0, flex: 1 } },
+            h('div', null, r.label), h('div', { style: S.meta }, r.detail),
+            r.steps.length > 0 && h('ol', { style: S.steps }, r.steps.map(function (s, i) {
+              return h('li', { key: i }, s.text, s.code && h('code', { style: S.code }, s.code))
+            })))))
     }
     function requirements () {
-      if (checks === null) return h('p', null, 'Checking …')
-      if (typeof checks === 'string') return h('p', { className: 'text-danger' }, 'Check failed: ' + checks)
+      if (checks === null) return h('div', { style: S.card }, 'Checking …')
+      if (typeof checks === 'string') return notice('failed', 'Check failed: ' + checks, S.bad)
       var open = checks.filter(function (r) { return r.status === 'fail' }).length
       var unknown = checks.some(function (r) { return r.status === 'unknown' })
-      return h('details', { key: open ? 'open' : 'closed', open: open > 0 },
-        h('summary', { className: 'mb-2' }, open ? open + ' of ' + checks.length + ' need attention' : unknown ? 'No problems found, not everything could be checked' : 'All requirements met'),
-        h('ul', { className: 'list-unstyled' }, checks.map(requirement)))
+      return h('details', { key: open ? 'open' : 'closed', open: open > 0, style: S.card },
+        h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, open ? open + ' of ' + checks.length + ' need attention' : unknown ? 'No problems found, not everything could be checked' : 'All requirements met'),
+        checks.map(requirement))
     }
 
-    return h('div', { style: { maxWidth: '34rem' } },
-      h('p', { role: 'status', className: 'fw-bold' }, message),
-      ((data && data.versionWarnings) || []).map(function (w) { return h('div', { key: w, className: 'alert alert-warning' }, w) }),
+    var noiseA = noise('A')
+    var noiseB = noise('B')
+    var sent = function (channel) {
+      var last = data && data.lastTx && data.lastTx[channel]
+      return last ? 'Message ' + last.messageType + ', ' + time(last.time) : '–'
+    }
+    var summary = problem || (!data ? 'Loading …' : !online ? 'No data from the MAIANA' : [
+      tx.transmitting ? 'Transmitting' : 'Receive only',
+      typeof data.dataAge === 'number' ? 'last data ' + data.dataAge + ' s ago' : null
+    ].filter(Boolean).join(' · '))
 
-      h('h5', null, 'Requirements'),
+    return h('div', { style: S.root },
+      section('MAIANA status'),
+      h('div', { style: Object.assign({}, S.card, S.status) },
+        h('div', { style: S.icon, 'aria-hidden': true }, 'AIS'),
+        h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: S.title }, 'MAIANA AIS'), h('div', { style: S.meta }, summary)),
+        h('span', { style: Object.assign({}, S.dot, { background: online ? GREEN : data ? RED : GREY }), role: 'img', 'aria-label': online ? 'Connected' : 'Not connected' })),
+      h('div', { style: S.grid },
+        stat('Transmission', either(tx.transmitting, 'On', 'Off'), tx.transmitting ? GREEN : undefined),
+        stat('Noise channel A', noiseA ? noiseA.now : '–', noiseA && noiseA.now > limit ? RED : undefined),
+        stat('Noise channel B', noiseB ? noiseB.now : '–', noiseB && noiseB.now > limit ? RED : undefined)),
+      ((data && data.versionWarnings) || []).map(function (w) { return notice(w, w, S.warn) }),
+
+      section('Requirements'),
       requirements(),
-      button('Check again', check, 'secondary', checks === null),
+      h('div', { style: S.actions }, button('Check again', check, 'secondary', checks === null)),
 
-      h('h5', { className: 'mt-3' }, 'Transmission'),
-      table([
-        ['Connection', online ? 'connected' : 'no data'],
-        ['Last data', data && typeof data.dataAge === 'number' ? data.dataAge + ' s ago' : undefined],
-        ['Transmitting', yes(tx.transmitting)],
-        ['Software TX switch', yes(tx.softwareTx)],
-        ['Hardware switch allows TX', yes(tx.hardwareSwitch)],
-        ['Transmitter module present', yes(tx.hardwarePresent)],
-        ['Station data stored', yes(tx.stationDataProvided)],
-        ['Last sent on channel A', lastSent('A')],
-        ['Last sent on channel B', lastSent('B')]
-      ]),
-      button('Enable TX', function () { act('/tx', { value: true }, 'Switch confirmed.') }, 'primary', !online),
-      button('Disable TX', function () { act('/tx', { value: false }, 'Switch confirmed.') }, 'secondary', !online),
+      section('Transmission'),
+      row('Software TX switch', h('span', { style: { display: 'inline-flex', gap: 12, alignItems: 'center' } },
+        either(tx.softwareTx, 'On', 'Off'),
+        tx.softwareTx
+          ? button('Disable TX', function () { act('/tx', { value: false }, 'Switch confirmed.') }, 'secondary')
+          : button('Enable TX', function () { act('/tx', { value: true }, 'Switch confirmed.') }, 'primary', tx.softwareTx === undefined))),
+      row('Hardware switch', either(tx.hardwareSwitch, 'Allows transmission', 'Blocks transmission')),
+      row('Transmitter module', either(tx.hardwarePresent, 'Present', 'Missing')),
+      row('Station data', either(tx.stationDataProvided, 'Stored', 'Not stored yet')),
+      row('Last sent on A', sent('A')),
+      row('Last sent on B', sent('B')),
 
-      h('h5', { className: 'mt-3' }, 'Station data'),
+      section('Station data'),
       FIELDS.map(function (f) {
-        var common = { className: f[0] === 'type' ? 'form-select' : 'form-control', name: f[0], value: form[f[0]], onChange: function (e) { set(f[0], e.target.value) } }
-        var control = f[0] === 'type'
+        var common = { name: f[0], value: form[f[0]], onChange: function (e) { set(f[0], e.target.value) }, style: Object.assign({}, S.input, f[2] && f[2].inputMode && f[0] !== 'mmsi' ? S.short : null) }
+        return field(f[1], f[0] === 'type'
           ? h('select', common, TYPES.map(function (t) { return h('option', { key: t[0], value: t[0] }, t[1]) }))
-          : h('input', Object.assign(common, f[2]))
-        return field(f[1], control, f[0])
+          : h('input', Object.assign(common, f[2])), f[3])
       }),
-      button('Save to MAIANA (restarts it)', function () {
-        if (window.confirm('Save the station data to the MAIANA?')) act('/station', form, 'Saved and verified after restart.')
-      }, 'primary', !online),
-      button('Read from device', function () { act('/refresh', {}, 'Data read.') }, 'secondary', !data),
+      h('div', { style: S.actions },
+        button('Save to MAIANA', function () {
+          if (window.confirm('Save the station data? The MAIANA restarts.')) act('/station', form, 'Saved and verified after restart.')
+        }, 'primary', !online),
+        button('Read from device', function () { act('/refresh', {}, 'Data read.') }, 'secondary', !data)),
 
-      h('h5', { className: 'mt-3' }, 'Radio interference'),
-      h('p', { className: 'text-muted' }, 'Noise floor near the antenna, one value every 30 s, last hour. Above ' + ((data && data.noiseLimit) || 64) + ' counts as interference.'),
-      h('table', { className: 'table table-sm' },
-        h('thead', null, h('tr', null, ['Channel', 'State', 'Now', 'Avg / max', 'High', 'History'].map(function (t) { return h('th', { key: t }, t) }))),
-        h('tbody', null, radio('A'), radio('B'))),
-      ((data && data.errors) || []).map(function (e) {
-        return h('div', { key: e.time + e.detail, className: 'alert alert-danger' }, 'Radio chip error ' + e.detail + ' at ' + new Date(e.time).toLocaleString('en-GB'))
-      }),
+      section('Radio interference'),
+      h('div', { style: S.grid }, noiseCard('A'), noiseCard('B')),
+      h('div', { style: S.meta }, 'Noise floor near the antenna over the last hour. Values above ' + limit + ' (dashed line) count as interference.'),
+      ((data && data.errors) || []).map(function (e) { return notice(e.time + e.detail, 'Radio chip error ' + e.detail + ', ' + time(e.time), S.bad) }),
 
-      h('h5', { className: 'mt-3' }, 'Hardware'),
-      table([
-        ['Hardware', system.hardwareRevision], ['Firmware', system.firmwareRevision],
-        ['Serial number', system.serialNumber], ['Processor', system.mcu]
-      ]),
+      section('Hardware'),
+      row('Hardware version', system.hardwareRevision || '–'),
+      row('Firmware version', system.firmwareRevision || '–'),
+      row('Serial number', system.serialNumber || '–'),
+      row('Processor', system.mcu || '–'),
 
-      h('h5', { className: 'mt-3' }, 'Plugin settings'),
-      field('Serial connection ID (empty = automatic)',
-        h('input', { className: 'form-control', name: 'connectionId', value: connectionId, onChange: function (e) { setConnectionId(e.target.value) } }), 'connection'),
-      h('label', { className: 'd-block mb-2' },
-        h('input', { type: 'checkbox', className: 'form-check-input me-2', checked: noiseAlert, onChange: function (e) { setNoiseAlert(e.target.checked) } }),
-        'Warn about interference near the antenna'),
-      button('Save settings', function () {
+      section('Plugin settings'),
+      field('Serial connection ID', h('input', { style: S.input, name: 'connectionId', value: connectionId, onChange: function (e) { setConnectionId(e.target.value) } }), 'empty = automatic'),
+      field('Interference warning', h('input', { type: 'checkbox', style: S.checkbox, checked: noiseAlert, onChange: function (e) { setNoiseAlert(e.target.checked) } }), 'send a notification'),
+      h('div', { style: S.actions }, button('Save settings', function () {
         props.save(Object.assign({}, config, { connectionId: connectionId.trim(), noiseAlert: noiseAlert }))
-        setMessage('Settings saved.')
-      }, 'primary')
+        setMessage({ text: 'Settings saved.', look: 'good' })
+      }, 'primary')),
+
+      // Stays in view, so the answer is visible next to every button.
+      h('div', { role: 'status', style: S.toastArea }, message && h('div', { style: Object.assign({}, S.notice, S.toast, S[message.look]) },
+        h('span', { style: { flex: 1 } }, message.text),
+        !working && h('button', { type: 'button', 'aria-label': 'Close', style: S.close, onClick: function () { setMessage(null) } }, '×')))
     )
   }
 

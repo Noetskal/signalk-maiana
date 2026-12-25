@@ -23,6 +23,7 @@ module.exports = function (app) {
   let online = false
   let notified = {}
   let lastError = null
+  let starting = true // the server may open its connections after the plugin starts
 
   plugin.schema = {
     type: 'object',
@@ -49,7 +50,9 @@ module.exports = function (app) {
   }
 
   function status () {
+    if (!connectionId && starting && !serialIds.length) return app.setPluginStatus('Waiting for the serial connection')
     if (!connectionId) return app.setPluginError(`Serial connection not found or ambiguous. Available: ${serialIds.join(', ') || 'none'}`)
+    if (!online && !lastError && !device.state.lastSeen) return app.setPluginStatus('Waiting for data from the MAIANA')
     if (!online) return app.setPluginError(`No data from MAIANA on "${connectionId}" (power, 12V SW, baud rate 38400?)`)
     if (lastError) return app.setPluginError(lastError)
     const tx = device.state.tx
@@ -116,6 +119,7 @@ module.exports = function (app) {
     online = false
     notified = {}
     lastError = null
+    starting = true
     device = new Maiana({
       write: (cmd) => app.emit(`serial-${connectionId}-toStdout`, cmd),
       onSentence: (s) => publishSentence(s, options)
@@ -143,7 +147,8 @@ module.exports = function (app) {
     if (typeof unsubscribe === 'function') cleanup.push(unsubscribe)
 
     const timer = setInterval(() => {
-      if (!connectionId) return
+      starting = false
+      if (!connectionId) return status()
       if (online && Date.now() - device.state.lastSeen > STALE_MS) {
         online = false
         // Never leave an outdated "transmitting" on screen.
