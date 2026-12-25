@@ -1,6 +1,7 @@
 'use strict'
 const { Maiana } = require('./lib/device')
 const { NOISE_LIMIT, NOISE_NONE, versionWarnings } = require('./lib/protocol')
+const { checkRequirements, chooseConnection } = require('./lib/requirements')
 
 const BASE = 'sensors.ais.maiana'
 const TX_PATH = `${BASE}.softwareTx`
@@ -45,13 +46,6 @@ module.exports = function (app) {
     if (notified[key] === message) return
     notified[key] = message
     publish({ [`notifications.${BASE}.${key}`]: { state: message ? 'alert' : 'normal', method: message ? ['visual'] : [], message: message || 'OK' } })
-  }
-
-  function chooseConnection (wanted) {
-    if (wanted) return serialIds.includes(wanted) ? wanted : null
-    const named = serialIds.filter((id) => /maiana/i.test(id))
-    if (named.length === 1) return named[0]
-    return serialIds.length === 1 ? serialIds[0] : null
   }
 
   function status () {
@@ -140,7 +134,7 @@ module.exports = function (app) {
 
     const unsubscribe = app.onPropertyValues('serialport', (values) => {
       serialIds = [...new Set(values.filter((v) => v && v.value).map((v) => v.value.id))]
-      const chosen = chooseConnection(options.connectionId)
+      const chosen = chooseConnection(serialIds, options.connectionId)
       const changed = chosen !== connectionId
       connectionId = chosen
       status()
@@ -190,6 +184,10 @@ module.exports = function (app) {
       } catch (e) {
         res.status(e.statusCode || 500).json({ message: e.message })
       }
+    })
+    // Also answers while the plugin is disabled, so the setup can be checked first.
+    router.get('/requirements', (req, res) => {
+      res.json(checkRequirements({ settings: app.config?.settings, connectionId: app.readPluginOptions?.()?.configuration?.connectionId, online: device ? online : undefined }))
     })
     route('get', '/state', async () => {})
     route('post', '/refresh', () => track(device.refresh()))

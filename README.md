@@ -2,6 +2,7 @@
 
 Signal K plugin for the MAIANA / MAIANA Blue AIS transponder on a MacArthur HAT. It covers the everyday functions of the OpenPlotter MAIANA app and does not need OpenPlotter.
 
+- Checks the requirements and shows the steps for anything missing
 - Shows hardware, station data, transmit state and radio interference
 - Changes the station data (MMSI, name, call sign, dimensions)
 - Switches transmission on and off, in the panel or via Signal K PUT
@@ -9,12 +10,18 @@ Signal K plugin for the MAIANA / MAIANA Blue AIS transponder on a MacArthur HAT.
 
 ## Requirements
 
+The plugin panel checks these points and shows the steps for anything that is missing. It changes nothing on the system itself.
+
 - Signal K server with Node.js 20 or newer
 - MAIANA connected to the MacArthur HAT, with 12V SW connected
 - The serial port enabled and its login console disabled: `sudo raspi-config` -> Interface Options -> Serial Port, login shell **No**, hardware **Yes**
 - Raspberry Pi 5 only: `dtparam=uart0=on` in `/boot/firmware/config.txt`
 
 Reboot the Pi after changing these settings.
+
+The same check runs in a terminal, as the user that runs Signal K. It covers everything except whether the MAIANA answers:
+
+    node ~/.signalk/node_modules/signalk-maiana/lib/requirements.js
 
 ## Installation
 
@@ -25,11 +32,11 @@ Run the same command to update. Restart Signal K afterwards.
 
 ## Setup
 
-1. In Signal K, add a data connection:
+1. In Signal K, add a connection under Data -> Connections (older servers: Server -> Data Connections):
    - Type NMEA 0183, source Serial, 38400 baud, ID `maiana`
    - Serial port: `/dev/ttyAMA0` on a Pi 5, usually `/dev/serial0` on older models
    - "Send nmea0183 event for": keep **All sentences**, otherwise the plugin receives nothing
-2. Restart Signal K and enable **MAIANA AIS** under Server -> Plugin Config. Status, controls and settings are all in that panel.
+2. Restart Signal K and enable **MAIANA AIS** under Apps & Plugins -> Configuration (older servers: Server -> Plugin Config). Status, controls and settings are all in that panel. If **Requirements** lists open points, follow the steps shown there.
 3. Enter the station data and save it. The MAIANA restarts, because it reads this data for transmission only at boot.
 
 If Signal K runs in a container, pass the serial device through to it.

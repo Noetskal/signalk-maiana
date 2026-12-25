@@ -68,6 +68,18 @@
     var noiseAlert = noiseHook[0]
     var setNoiseAlert = noiseHook[1]
     var busy = React.useRef(false)
+    // null = still checking, a string = the check failed
+    var checksHook = React.useState(null)
+    var checks = checksHook[0]
+    var setChecks = checksHook[1]
+    var online = !!(data && data.online)
+
+    function check () {
+      setChecks(null)
+      call('/requirements').then(setChecks, function (e) { setChecks(e.message) })
+    }
+    // Check again as soon as the MAIANA appears or disappears.
+    React.useEffect(check, [online])
 
     React.useEffect(function () {
       var alive = true
@@ -106,7 +118,6 @@
       })
     }
 
-    var online = !!(data && data.online)
     var tx = (online && data.tx) || {}
     var system = (data && data.system) || {}
     var form = edited || stationForm(data && data.station)
@@ -153,11 +164,34 @@
       setEdited(next)
     }
 
+    function requirement (r) {
+      var badge = { ok: ['success', 'OK'], fail: ['danger', 'To do'], unknown: ['secondary', 'Not checked'] }[r.status]
+      return h('li', { key: r.id, className: 'mb-2' },
+        h('span', { className: 'badge me-2 text-bg-' + badge[0] }, badge[1]),
+        h('strong', null, r.label), h('span', { className: 'text-muted' }, ' – ' + r.detail),
+        r.steps.length > 0 && h('ol', { className: 'mt-1' }, r.steps.map(function (s, i) {
+          return h('li', { key: i }, s.text, s.code && h('pre', { className: 'mb-1 user-select-all' }, h('code', null, s.code)))
+        })))
+    }
+    function requirements () {
+      if (checks === null) return h('p', null, 'Checking …')
+      if (typeof checks === 'string') return h('p', { className: 'text-danger' }, 'Check failed: ' + checks)
+      var open = checks.filter(function (r) { return r.status === 'fail' }).length
+      var unknown = checks.some(function (r) { return r.status === 'unknown' })
+      return h('details', { key: open ? 'open' : 'closed', open: open > 0 },
+        h('summary', { className: 'mb-2' }, open ? open + ' of ' + checks.length + ' need attention' : unknown ? 'No problems found, not everything could be checked' : 'All requirements met'),
+        h('ul', { className: 'list-unstyled' }, checks.map(requirement)))
+    }
+
     return h('div', { style: { maxWidth: '34rem' } },
       h('p', { role: 'status', className: 'fw-bold' }, message),
       ((data && data.versionWarnings) || []).map(function (w) { return h('div', { key: w, className: 'alert alert-warning' }, w) }),
 
-      h('h5', null, 'Transmission'),
+      h('h5', null, 'Requirements'),
+      requirements(),
+      button('Check again', check, 'secondary', checks === null),
+
+      h('h5', { className: 'mt-3' }, 'Transmission'),
       table([
         ['Connection', online ? 'connected' : 'no data'],
         ['Last data', data && typeof data.dataAge === 'number' ? data.dataAge + ' s ago' : undefined],
