@@ -48,11 +48,11 @@ Run the installation inside the container (replace `signalk-server` with its nam
 
 `/home/node/.signalk` must be a volume or a mounted folder, otherwise the plugin is lost when the container is recreated. The container also needs the serial port, for example `--device /dev/ttyAMA0`. For rootless Podman, the host user must be in the group `dialout` and the container needs `--group-add keep-groups`.
 
-With the [Signal K Universal Installer](https://github.com/dirkwa/signalk-universal-installer), groups are already set up, but its hardware scan does not find the UART of the Raspberry Pi. Once `/dev/ttyAMA0` exists on the host, add it to the user section of the container file, which updates keep:
+With the [Signal K Universal Installer](https://github.com/dirkwa/signalk-universal-installer), groups are already set up, but its hardware scan does not find the UART of the Raspberry Pi. Once `/dev/ttyAMA0` exists on the Pi, pass it to the container:
 
-    sed -i '/=== BEGIN USER ADDITIONS ===/a AddDevice=-/dev/ttyAMA0' ~/.config/containers/systemd/signalk-server.container
-    systemctl --user daemon-reload
-    systemctl --user restart signalk-server
+1. Open the container file: `nano ~/.config/containers/systemd/signalk-server.container`
+2. Insert this line directly above `=== END USER ADDITIONS ===`: `AddDevice=-/dev/ttyAMA0`
+3. Save the file and reboot the Pi. Data and plugins stay, and the installer keeps the line when it updates.
 
 ## Transmitting
 

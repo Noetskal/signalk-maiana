@@ -79,8 +79,19 @@ test('in a container the Pi is found via cpuinfo and the steps name the host', (
   const files = { '/run/.containerenv': '', '/proc/cpuinfo': 'processor\t: 0\nModel\t\t: Raspberry Pi 5 Model B Rev 1.0\n', '/proc/cmdline': 'console=ttyAMA0,115200' }
   const missing = run(t, { files, settings: settings() })
   assert.equal(missing.uart.status, 'fail')
-  assert.match(steps(missing.uart), /--device \/dev\/ttyAMA0/)
-  assert.match(steps(missing.console), /On the host/)
+  assert.match(steps(missing.uart), /dtparam=uart0=on/)
+  assert.doesNotMatch(steps(missing.uart), /--device|AddDevice/)
+  assert.match(steps(missing.console), /terminal on the Pi/)
+
+  // Enabled on the Pi, only the container does not have it yet
+  const enabled = { ...files, '/sys/class/tty/ttyAMA0/dev': '204:64' }
+  const s = settings(connection())
+  const other = run(t, { files: enabled, settings: s })
+  assert.match(steps(other.uart), /--device \/dev\/ttyAMA0/)
+  assert.doesNotMatch(steps(other.uart), /raspi-config/)
+  assert.equal(other.access, undefined)
+  const universal = run(t, { files: { ...enabled, '/var/lib/systemd/linger/pi': '' }, settings: s })
+  assert.match(steps(universal.uart), /AddDevice=-\/dev\/ttyAMA0/)
   const passed = run(t, { files: { ...files, '/dev/ttyMAIANA': '' }, settings: settings(connection({ device: '/dev/ttyMAIANA' })) })
   assert.equal(passed.uart, undefined)
   assert.equal(passed.access.status, 'ok')
