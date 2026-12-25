@@ -26,9 +26,9 @@ The same check runs in a terminal, as the user that runs Signal K. It covers eve
 ## Installation
 
     cd ~/.signalk
-    npm install https://github.com/Noetskal/signalk-maiana.git
+    npm install --allow-git=all https://github.com/Noetskal/signalk-maiana.git
 
-Run the same command to update. Restart Signal K afterwards.
+Run the same command to update. Restart Signal K afterwards. npm 12 and newer refuse to install from Git without `--allow-git=all`; older versions ignore the option.
 
 ## Setup
 
@@ -43,7 +43,7 @@ Run the same command to update. Restart Signal K afterwards.
 
 Run the installation inside the container (replace `signalk-server` with its name from `podman ps`):
 
-    podman exec -w /home/node/.signalk signalk-server npm install https://github.com/Noetskal/signalk-maiana.git
+    podman exec -w /home/node/.signalk signalk-server npm install --allow-git=all https://github.com/Noetskal/signalk-maiana.git
     podman restart signalk-server
 
 `/home/node/.signalk` must be a volume or a mounted folder, otherwise the plugin is lost when the container is recreated. The container also needs the serial port, for example `--device /dev/ttyAMA0`. For rootless Podman, the host user must be in the group `dialout` and the container needs `--group-add keep-groups`.
