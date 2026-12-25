@@ -3,5 +3,4 @@ npm-debug.log*
 .DS_Store
 .env
 coverage/
-public/*.js
-public/*.json
+*.tgz

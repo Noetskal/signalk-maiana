@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAIANA AIS</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 16px system-ui, sans-serif; max-width: 34rem; margin: 0 auto; padding: 16px }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px }
+  dd { margin: 0 }
+  label { display: block; margin: 8px 0 }
+  input, select { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 6px }
+  button { font: inherit; padding: 8px 14px; margin: 4px 4px 4px 0 }
+  #msg { min-height: 1.5em; font-weight: 600 }
+</style>
+</head>
+<body>
+<h1>MAIANA AIS</h1>
+<p id="msg" role="status"></p>
+<h2>Senden</h2>
+<dl id="tx"></dl>
+<button data-tx="true">Senden einschalten</button>
+<button data-tx="false">Senden ausschalten</button>
+<h2>Schiffsdaten</h2>
+<form id="station">
+  <label>MMSI<input name="mmsi" inputmode="numeric" required pattern="[1-9][0-9]{8}"></label>
+  <label>Schiffsname<input name="name" required maxlength="20" pattern="[A-Za-z0-9 ]+"></label>
+  <label>Rufzeichen<input name="callsign" maxlength="7" pattern="[A-Za-z0-9]*"></label>
+  <label>Schiffstyp<select name="type" required>
+    <option value="36">Segelboot</option><option value="37">Sportboot</option>
+    <option value="30">Fischerei</option><option value="34">Tauchen</option></select></label>
+  <label>Länge (m)<input name="length" type="number" min="1" max="255" required></label>
+  <label>Breite (m)<input name="beam" type="number" min="1" max="126" required></label>
+  <label>Abstand GPS-Antenne von Backbord (m)<input name="portOffset" type="number" min="0" max="63" required></label>
+  <label>Abstand GPS-Antenne vom Bug (m)<input name="bowOffset" type="number" min="0" max="255" required></label>
+  <button>Speichern (MAIANA startet neu)</button>
+  <button type="button" id="refresh">Vom Gerät neu lesen</button>
+</form>
+<h2>Hardware</h2>
+<dl id="hw"></dl>
+<script>
+const api = '/plugins/signalk-maiana'
+const $ = (s) => document.querySelector(s)
+const form = $('#station')
+let dirty = false, working = false
+form.addEventListener('input', () => { dirty = true })
+
+function list (el, rows) {
+  el.replaceChildren(...rows.flatMap(([k, v]) => {
+    const dt = document.createElement('dt'), dd = document.createElement('dd')
+    dt.textContent = k; dd.textContent = v ?? '–'
+    return [dt, dd]
+  }))
+}
+const yes = (v) => v === undefined ? undefined : v ? 'ja' : 'nein'
+
+function render (d) {
+  const live = d.online ? d : {}
+  list($('#tx'), [
+    ['Verbindung', d.online ? 'verbunden' : 'keine Daten'],
+    ['Sendet', yes(live.tx?.transmitting)],
+    ['Software-Schalter', yes(live.tx?.softwareTx)],
+    ['Hardware-Schalter erlaubt Senden', yes(live.tx?.hardwareSwitch)],
+    ['Schiffsdaten gespeichert', yes(live.tx?.stationDataProvided)]
+  ])
+  list($('#hw'), [
+    ['Hardware', d.system?.hardwareRevision], ['Firmware', d.system?.firmwareRevision],
+    ['Seriennummer', d.system?.serialNumber], ['Prozessor', d.system?.mcu],
+    ['Rauschpegel A', d.noise?.A], ['Rauschpegel B', d.noise?.B]
+  ])
+  const s = d.station
+  if (s && !dirty && s.mmsi) {
+    for (const [field, key] of [['mmsi'], ['name'], ['callsign'], ['type', 'vesselType'], ['length'], ['beam'], ['portOffset'], ['bowOffset']]) {
+      form.elements.namedItem(field).value = s[key || field]
+    }
+  }
+}
+
+async function call (path, body) {
+  const res = await fetch(api + path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  })
+  if (res.status === 401 || res.status === 403) throw new Error('Bitte zuerst als Admin in Signal K anmelden.')
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || 'Fehler ' + res.status)
+  return data
+}
+
+async function act (path, body, done) {
+  working = true
+  document.querySelectorAll('button').forEach((b) => { b.disabled = true })
+  $('#msg').textContent = 'Warte auf Bestätigung der MAIANA …'
+  try {
+    const data = await call(path, body)
+    if (path !== '/tx') dirty = false
+    render(data)
+    $('#msg').textContent = done
+  } catch (e) {
+    $('#msg').textContent = 'Nicht bestätigt: ' + e.message
+  }
+  working = false
+  document.querySelectorAll('button').forEach((b) => { b.disabled = false })
+}
+
+document.querySelectorAll('[data-tx]').forEach((b) => b.addEventListener('click', () =>
+  act('/tx', { value: b.dataset.tx === 'true' }, 'Schalter bestätigt.')))
+$('#refresh').addEventListener('click', () => act('/refresh', {}, 'Neu gelesen.'))
+form.addEventListener('submit', (e) => {
+  e.preventDefault()
+  if (confirm('Schiffsdaten auf der MAIANA speichern?')) {
+    act('/station', Object.fromEntries(new FormData(form)), 'Gespeichert und nach Neustart geprüft.')
+  }
+})
+async function update () {
+  if (!working) {
+    try { render(await call('/state')) } catch (e) { $('#msg').textContent = e.message }
+  }
+  setTimeout(update, 3000)
+}
+update()
+</script>
+</body>
+</html>

@@ -1,87 +1,106 @@
-'use strict';
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { parseSentence, validateOptions, stationCommand, createTransmissionPutHandler } = require('../index')._test;
+'use strict'
+const { test } = require('node:test')
+const assert = require('node:assert')
+const { EventEmitter } = require('node:events')
+const { parse, validateStation } = require('../lib/protocol')
+const { Maiana } = require('../lib/device')
+const createPlugin = require('..')
+const { fakeMaiana, nmea } = require('./fake')
 
-test('parses PAISYS sentence', () => {
-  const p = parseSentence('$PAISYS,11.3.0,4.0.0,SERIAL,STM32L422,1,1*05');
-  assert.equal(p['MAIANA.hardwareRevision'], '11.3.0');
-  assert.equal(p['MAIANA.firmwareRevision'], '4.0.0');
-  assert.equal(p['MAIANA.MCUtype'], 'STM32L422');
-});
-test('parses PAISTN and PAITXCFG sentences', () => {
-  assert.equal(parseSentence('$PAISTN,211000001,BOAT,CALL,37,10,3,1,5*00')['MAIANA.station.vesselType'], 37);
-  assert.equal(parseSentence('$PAITXCFG,1,0,1,1,0*00')['MAIANA.transmission.softwareSwitch'], 1);
-});
-test('ignores unrelated sentences', () => {
-  assert.equal(parseSentence('$GPRMC,foo'), null);
-  assert.equal(parseSentence('$PAIUNKNOWN,foo'), null);
-});
-test('validates option ranges', () => {
-  assert.equal(validateOptions({}).commandPort, 40440);
-  assert.throws(() => validateOptions({ statusPort: 70000 }), /statusPort/);
-  assert.throws(() => validateOptions({ pollIntervalSeconds: 1 }), /pollIntervalSeconds/);
-});
-test('validates station command input', () => {
-  assert.equal(stationCommand({ mmsi: '211000001', vesselName: 'Noetskal', callSign: 'ABC1234', vesselType: 37, loa: 10, beam: 3, portOffset: 1, bowOffset: 5 }), 'station 211000001,NOETSKAL,ABC1234,37,10,3,1,5\r\n');
-  assert.throws(() => stationCommand({ mmsi: '123' }), /MMSI/);
-  assert.throws(() => stationCommand({ mmsi: '211000001', vesselName: 'BAD,NAME' }), /Vessel name/);
-});
+const boat = { mmsi: '211234567', name: 'Seestern', callsign: 'DA1234', type: 36, length: 11, beam: 4, portOffset: 2, bowOffset: 9 }
 
+function setup (opts) {
+  let device
+  const fake = fakeMaiana((l) => device.receive(l), opts)
+  device = new Maiana({ write: fake.command, timeoutMs: 20, rebootTimeoutMs: 20 })
+  return { device, fake }
+}
 
-test('serial-port route uses the public Signal K API and returns inventory only', async () => {
-  const plugin = require('../index')({
-    getSerialPorts: async () => ({
-      byId: ['/dev/serial/by-id/usb-MAIANA'],
-      byPath: ['/dev/serial/by-path/platform-serial'],
-      byOpenPlotter: [],
-      serialports: [{
-        path: '/dev/ttyUSB0',
-        manufacturer: 'Example',
-        serialNumber: 'ABC123',
-        vendorId: '1234',
-        productId: '5678',
-        baudRate: 38400
-      }]
-    })
-  });
-  let handler;
-  plugin.registerWithRouter({ get: (path, fn) => { if (path === '/serial-ports') handler = fn; } });
-  let response;
-  const res = {
-    json: value => { response = value; return res; },
-    status: code => { res.statusCode = code; return res; }
-  };
-  await handler({}, res);
-  assert.deepEqual(response.byId, ['/dev/serial/by-id/usb-MAIANA']);
-  assert.equal(response.serialports[0].path, '/dev/ttyUSB0');
-  assert.equal(response.serialports[0].serialNumber, 'ABC123');
-  assert.equal(Object.hasOwn(response.serialports[0], 'baudRate'), false);
-  assert.match(response.note, /does not report configured Signal K provider pipelines/);
-});
+test('parser rejects corrupted, truncated and foreign sentences', () => {
+  assert.equal(parse(nmea('PAITXCFG,1,1,0,1,0')).softwareTx, false)
+  assert.equal(parse('$PAITXCFG,1,1,0,1,0*00'), null)
+  assert.equal(parse(nmea('PAITXCFG,1,1,0')), null)
+  assert.equal(parse('!AIVDM,1,1,,A,x,0*00'), null)
+})
 
+test('invalid station data is refused before anything is sent', () => {
+  const { device, fake } = setup()
+  for (const bad of [{ mmsi: '123' }, { name: 'A,B' }, { length: '11.5' }, { type: 99 }, { bowOffset: 12 }, { portOffset: '' }]) {
+    assert.throws(() => device.saveStation({ ...boat, ...bad }), { statusCode: 400 })
+  }
+  assert.equal(validateStation(boat).name, 'SEESTERN')
+  assert.deepEqual(fake.log, [])
+})
 
-test('PUT handler maps boolean values to MAIANA TX commands', async () => {
-  const commands = [];
-  const handler = createTransmissionPutHandler(async (command) => { commands.push(command); });
-  const call = (value) => new Promise((resolve) => {
-    const immediate = handler('vessels.self', 'MAIANA.transmission.softwareSwitch', value, resolve);
-    assert.deepEqual(immediate, { state: 'PENDING' });
-  });
+test('first save keeps a factory-new device silent and reboots it', async () => {
+  const { device, fake } = setup()
+  await device.saveStation(boat)
+  assert.ok(fake.log.indexOf('tx off') < fake.log.findIndex((c) => c.startsWith('station ')))
+  assert.equal(fake.softTx, false)
+  assert.equal(fake.active[1], 'SEESTERN')
+})
 
-  assert.deepEqual(await call(true), { state: 'COMPLETED', statusCode: 200 });
-  assert.deepEqual(await call(false), { state: 'COMPLETED', statusCode: 200 });
-  assert.deepEqual(commands, ['tx on\r\n', 'tx off\r\n']);
-});
+test('saving keeps TX on when it was on with station data', async () => {
+  const { device, fake } = setup({ eeprom: [211234567, 'OLD', '', 36, 11, 4, 2, 9] })
+  await device.saveStation(boat)
+  assert.equal(fake.softTx, true)
+  assert.ok(!fake.log.includes('tx off'))
+})
 
-test('PUT handler rejects non-boolean values and reports send errors', async () => {
-  const handler = createTransmissionPutHandler(async () => { throw new Error('UDP unavailable'); });
-  assert.equal(handler('', '', 1, () => {}).statusCode, 400);
+test('survives lost and corrupted answers', async () => {
+  const { device, fake } = setup({ drop: (n) => [0, 2, 5, 9, 10, 14].includes(n), corrupt: (n) => [3, 7, 12].includes(n) })
+  await device.saveStation(boat)
+  await device.setSoftwareTx(true)
+  assert.equal(fake.softTx, true)
+  assert.equal(fake.active[1], 'SEESTERN')
+})
 
+test('unconfirmed restart is reported and leaves a new device silent', async () => {
+  const { device, fake } = setup({ drop: (n, body) => body.startsWith('PAISYS') })
+  await assert.rejects(device.saveStation(boat), /power-cycle/)
+  assert.equal(fake.softTx, false)
+})
+
+test('a silent device is an error, never a silent success', async () => {
+  const { device } = setup({ drop: () => true })
+  await assert.rejects(device.setSoftwareTx(false), /did not confirm/)
+})
+
+test('TX cannot be switched on without station data', async () => {
+  const { device, fake } = setup()
+  await assert.rejects(device.setSoftwareTx(true), { statusCode: 409 })
+  assert.ok(!fake.log.includes('tx on'))
+})
+
+test('parallel operations run one after another', async () => {
+  const { device, fake } = setup({ eeprom: [211234567, 'X', '', 36, 11, 4, 2, 9] })
+  await Promise.all([device.setSoftwareTx(false), device.refresh(), device.setSoftwareTx(true), device.setSoftwareTx(false)])
+  assert.equal(fake.softTx, false)
+})
+
+test('plugin: PUT switches TX over the Signal K serial events', async () => {
+  const app = new EventEmitter()
+  const published = {}
+  let put
+  const fake = fakeMaiana((l) => app.emit('nmea0183', l), { eeprom: [211234567, 'X', '', 36, 11, 4, 2, 9] })
+  app.on('serial-maiana-toStdout', fake.command)
+  Object.assign(app, {
+    setPluginStatus () {},
+    setPluginError () {},
+    handleMessage: (id, d) => d.updates.forEach((u) => (u.values || []).forEach((v) => { published[v.path] = v.value })),
+    registerPutHandler: (ctx, path, fn) => { put = fn },
+    onPropertyValues: (name, cb) => { cb([undefined, { value: { id: 'gps' } }, { value: { id: 'maiana' } }]); return () => {} }
+  })
+  const plugin = createPlugin(app)
+  plugin.start({})
   const result = await new Promise((resolve) => {
-    const immediate = handler('', '', true, resolve);
-    assert.deepEqual(immediate, { state: 'PENDING' });
-  });
-  assert.equal(result.statusCode, 503);
-  assert.match(result.message, /UDP unavailable/);
-});
+    assert.equal(put('vessels.self', 'sensors.ais.maiana.softwareTx', false, resolve).state, 'PENDING')
+  })
+  assert.equal(result.statusCode, 200)
+  assert.equal(fake.softTx, false)
+  assert.equal(published['sensors.ais.maiana.softwareTx'], false)
+  assert.equal(published['sensors.ais.maiana.station.mmsi'], '211234567')
+  assert.equal(put('', '', 'maybe').statusCode, 400)
+  plugin.stop()
+  assert.equal(app.listenerCount('nmea0183'), 0)
+})

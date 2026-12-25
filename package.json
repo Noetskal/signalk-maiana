@@ -1,33 +1,12 @@
 {
   "name": "signalk-maiana",
   "version": "0.1.0",
-  "description": "Native Signal K plugin for monitoring and configuring a MAIANA AIS transponder",
+  "description": "Configure and monitor the MAIANA AIS transponder, with a verified software TX switch via PUT",
   "main": "index.js",
-  "keywords": [
-    "signalk-node-server-plugin",
-    "signalk-plugin-configurator",
-    "maiana",
-    "ais"
-  ],
-  "license": "MIT",
-  "engines": {
-    "node": ">=20"
-  },
-  "scripts": {
-    "build": "webpack --config webpack.config.js",
-    "lint": "node --check index.js && node --check webpack.config.js",
-    "prepare": "npm run build",
-    "prepublishOnly": "npm test && npm run build",
-    "test": "node --test"
-  },
-  "devDependencies": {
-    "@babel/core": "7.26.10",
-    "@babel/preset-react": "7.26.3",
-    "@signalk/server-admin-ui-dependencies": "2.34.1",
-    "babel-loader": "9.2.1",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
-    "webpack": "5.98.0",
-    "webpack-cli": "6.0.1"
-  }
+  "keywords": ["signalk-node-server-plugin", "signalk-webapp"],
+  "signalk": { "displayName": "MAIANA AIS" },
+  "scripts": { "test": "node --test", "lint": "node --check index.js && node --check lib/device.js && node --check lib/protocol.js" },
+  "engines": { "node": ">=20" },
+  "files": ["index.js", "lib", "public", "README.md"],
+  "license": "MIT"
 }
