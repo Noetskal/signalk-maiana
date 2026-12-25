@@ -1,6 +1,6 @@
 'use strict'
 const { Maiana } = require('./lib/device')
-const { VESSEL_TYPES, NOISE_LIMIT, NOISE_NONE, versionWarnings } = require('./lib/protocol')
+const { NOISE_LIMIT, NOISE_NONE, versionWarnings } = require('./lib/protocol')
 
 const BASE = 'sensors.ais.maiana'
 const TX_PATH = `${BASE}.softwareTx`
@@ -173,12 +173,7 @@ module.exports = function (app) {
 
   plugin.registerWithRouter = function (router) {
     const snapshot = () => ({
-      connectionId,
-      serialIds,
       online,
-      busy: device.busy,
-      lastError,
-      vesselTypes: VESSEL_TYPES,
       noiseLimit: NOISE_LIMIT,
       dataAge: device.state.lastSeen ? Math.round((Date.now() - device.state.lastSeen) / 1000) : null,
       versionWarnings: versionWarnings(device.state.system),
