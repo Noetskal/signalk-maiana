@@ -48,6 +48,12 @@ Run the installation inside the container (replace `signalk-server` with its nam
 
 `/home/node/.signalk` must be a volume or a mounted folder, otherwise the plugin is lost when the container is recreated. The container also needs the serial port, for example `--device /dev/ttyAMA0`. For rootless Podman, the host user must be in the group `dialout` and the container needs `--group-add keep-groups`.
 
+With the [Signal K Universal Installer](https://github.com/dirkwa/signalk-universal-installer), groups are already set up, but its hardware scan does not find the UART of the Raspberry Pi. Once `/dev/ttyAMA0` exists on the host, add it to the user section of the container file, which updates keep:
+
+    sed -i '/=== BEGIN USER ADDITIONS ===/a AddDevice=-/dev/ttyAMA0' ~/.config/containers/systemd/signalk-server.container
+    systemctl --user daemon-reload
+    systemctl --user restart signalk-server
+
 ## Transmitting
 
 The MAIANA transmits only if the software switch and the hardware switch allow it and station data is stored. On the MacArthur HAT, a closed hardware switch contact means **off**.
