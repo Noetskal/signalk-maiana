@@ -3,10 +3,27 @@
   "version": "0.1.0",
   "description": "Configure and monitor the MAIANA AIS transponder, with a verified software TX switch via PUT",
   "main": "index.js",
-  "keywords": ["signalk-node-server-plugin", "signalk-webapp"],
-  "signalk": { "displayName": "MAIANA AIS" },
-  "scripts": { "test": "node --test", "lint": "node --check index.js && node --check lib/device.js && node --check lib/protocol.js" },
-  "engines": { "node": ">=20" },
-  "files": ["index.js", "lib", "public", "README.md"],
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-plugin-configurator",
+    "maiana",
+    "ais"
+  ],
+  "signalk": {
+    "displayName": "MAIANA AIS"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check index.js && node --check lib/device.js && node --check lib/protocol.js && node --check public/remoteEntry.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "public",
+    "README.md"
+  ],
   "license": "MIT"
 }

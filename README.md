@@ -1,6 +1,6 @@
 # signalk-maiana
 
-Signal K plugin and web page for the MAIANA / MAIANA Blue AIS transponder. Replaces the OpenPlotter MAIANA app.
+Signal K plugin for the MAIANA / MAIANA Blue AIS transponder. Replaces the OpenPlotter MAIANA app.
 
 ## Voraussetzungen
 1. MAIANA am MacArthur HAT (UART0), 12V SW angeschlossen.
@@ -9,8 +9,8 @@ Signal K plugin and web page for the MAIANA / MAIANA Blue AIS transponder. Repla
 
 ## Installation
     cd ~/.signalk
-    npm install https://github.com/Noetskal/signalk-maiana.git#verified-commands
-Signal K neu starten, Plugin **MAIANA AIS** aktivieren, Webapp **MAIANA AIS** öffnen.
+    npm install https://github.com/Noetskal/signalk-maiana.git
+Signal K neu starten, unter Server → Plugin Config das Plugin **MAIANA AIS** aktivieren. Status, Schalter und Schiffsdaten stehen direkt dort.
 
 Läuft Signal K im Container, muss `/dev/ttyAMA0` in den Container durchgereicht werden.
 

@@ -171,7 +171,7 @@ module.exports = function (app) {
   }
 
   plugin.registerWithRouter = function (router) {
-    const snapshot = () => ({ connectionId, online, busy: device.busy, lastError, vesselTypes: VESSEL_TYPES, ...device.state })
+    const snapshot = () => ({ connectionId, serialIds, online, busy: device.busy, lastError, vesselTypes: VESSEL_TYPES, ...device.state })
     const route = (method, path, action) => router[method](path, async (req, res) => {
       if (!device) return res.status(503).json({ message: 'Plugin is not enabled' })
       // Requiring JSON keeps other websites from posting forms to these routes.
