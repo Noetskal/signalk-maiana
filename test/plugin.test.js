@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert')
 const { EventEmitter } = require('node:events')
-const { parse, validateStation } = require('../lib/protocol')
+const { parse, validateStation, versionWarnings } = require('../lib/protocol')
 const { Maiana } = require('../lib/device')
 const createPlugin = require('..')
 const { fakeMaiana, nmea } = require('./fake')
@@ -76,6 +76,20 @@ test('parallel operations run one after another', async () => {
   const { device, fake } = setup({ eeprom: [211234567, 'X', '', 36, 11, 4, 2, 9] })
   await Promise.all([device.setSoftwareTx(false), device.refresh(), device.setSoftwareTx(true), device.setSoftwareTx(false)])
   assert.equal(fake.softTx, false)
+})
+
+test('noise history ignores "no measurement" and radio errors are kept', () => {
+  const { device } = setup()
+  for (const body of ['PAINF,A,0xff', 'PAINF,A,0x28', 'PAINF,A,0x50', 'PAITX,A,18', 'PAIERR,RFIC,1']) device.receive(nmea(body))
+  assert.deepEqual(device.state.noiseHistory.A, [40, 80])
+  assert.equal(device.state.lastTx.A.messageType, '18')
+  assert.equal(device.state.errors[0].detail, 'RFIC,1')
+})
+
+test('warns about old hardware and firmware only', () => {
+  assert.deepEqual(versionWarnings({ hardwareRevision: '11.3.0', firmwareRevision: '4.4.1' }), [])
+  assert.deepEqual(versionWarnings({ hardwareRevision: '11.x', firmwareRevision: '3.3.1' }), [])
+  assert.equal(versionWarnings({ hardwareRevision: '10.9', firmwareRevision: '3.3.0' }).length, 2)
 })
 
 test('plugin: PUT switches TX over the Signal K serial events', async () => {

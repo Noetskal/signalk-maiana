@@ -9,15 +9,15 @@
   var API = '/plugins/signalk-maiana'
   var FIELDS = [
     ['mmsi', 'MMSI', { inputMode: 'numeric' }],
-    ['name', 'Schiffsname', { maxLength: 20 }],
-    ['callsign', 'Rufzeichen', { maxLength: 7 }],
-    ['type', 'Schiffstyp'],
-    ['length', 'Länge (m)', { inputMode: 'numeric' }],
-    ['beam', 'Breite (m)', { inputMode: 'numeric' }],
-    ['portOffset', 'GPS-Antenne von Backbord (m)', { inputMode: 'numeric' }],
-    ['bowOffset', 'GPS-Antenne vom Bug (m)', { inputMode: 'numeric' }]
+    ['name', 'Vessel name', { maxLength: 20 }],
+    ['callsign', 'Call sign', { maxLength: 7 }],
+    ['type', 'Vessel type'],
+    ['length', 'Length (m)', { inputMode: 'numeric' }],
+    ['beam', 'Beam (m)', { inputMode: 'numeric' }],
+    ['portOffset', 'GPS antenna from port side (m)', { inputMode: 'numeric' }],
+    ['bowOffset', 'GPS antenna from bow (m)', { inputMode: 'numeric' }]
   ]
-  var TYPES = [['36', 'Segelboot'], ['37', 'Sportboot'], ['30', 'Fischerei'], ['34', 'Tauchen']]
+  var TYPES = [['36', 'Sailing'], ['37', 'Pleasure craft'], ['30', 'Fishing'], ['34', 'Diving']]
 
   function call (path, body) {
     var options = { credentials: 'include' }
@@ -28,8 +28,8 @@
     }
     return fetch(API + path, options).then(function (res) {
       return res.json().catch(function () { return {} }).then(function (data) {
-        if (res.status === 401 || res.status === 403) throw new Error('Bitte als Admin anmelden.')
-        if (!res.ok) throw new Error(data.message || 'Plugin nicht erreichbar (' + res.status + '). Ist es aktiviert?')
+        if (res.status === 401 || res.status === 403) throw new Error('Please log in as admin.')
+        if (!res.ok) throw new Error(data.message || 'Plugin not reachable (' + res.status + '). Is it enabled?')
         return data
       })
     })
@@ -93,13 +93,13 @@
     function act (path, body, done) {
       busy.current = true
       setWorking(true)
-      setMessage('Warte auf Bestätigung der MAIANA …')
+      setMessage('Waiting for the MAIANA to confirm …')
       call(path, body).then(function (d) {
         setData(d)
         if (path !== '/tx') setEdited(null)
         setMessage(done)
       }, function (e) {
-        setMessage('Nicht bestätigt: ' + e.message)
+        setMessage('Not confirmed: ' + e.message)
       }).then(function () {
         busy.current = false
         setWorking(false)
@@ -109,10 +109,33 @@
     var online = !!(data && data.online)
     var tx = (online && data.tx) || {}
     var system = (data && data.system) || {}
-    var noise = (data && data.noise) || {}
     var form = edited || stationForm(data && data.station)
 
-    function yes (v) { return v === undefined ? '–' : v ? 'ja' : 'nein' }
+    function yes (v) { return v === undefined ? '–' : v ? 'yes' : 'no' }
+    function lastSent (channel) {
+      var last = data && data.lastTx && data.lastTx[channel]
+      return last ? 'message ' + last.messageType + ' at ' + new Date(last.time).toLocaleString('en-GB') : undefined
+    }
+    function radio (channel) {
+      var values = (data && data.noiseHistory && data.noiseHistory[channel]) || []
+      var limit = (data && data.noiseLimit) || 64
+      if (!online || !values.length) return h('tr', { key: channel }, h('th', null, channel), h('td', { colSpan: 5 }, 'no measurement yet'))
+      var current = values[values.length - 1]
+      var max = Math.max.apply(null, values)
+      var average = Math.round(values.reduce(function (a, b) { return a + b }, 0) / values.length)
+      var high = values.filter(function (v) { return v > limit }).length
+      var top = Math.max(max, limit) + 10
+      var y = function (v) { return 30 - v / top * 30 }
+      return h('tr', { key: channel },
+        h('th', null, channel),
+        h('td', { className: current > limit ? 'text-danger fw-bold' : 'text-success' }, current > limit ? 'Interference' : high ? 'OK now, was high' : 'OK'),
+        h('td', null, current),
+        h('td', null, average + ' / ' + max),
+        h('td', null, high + ' of ' + values.length),
+        h('td', null, h('svg', { width: 120, height: 30, viewBox: '0 0 120 30', role: 'img', 'aria-label': 'Noise history channel ' + channel },
+          h('line', { x1: 0, x2: 120, y1: y(limit), y2: y(limit), stroke: 'red', strokeDasharray: '3 3' }),
+          h('polyline', { fill: 'none', stroke: 'currentColor', points: values.map(function (v, i) { return (120 - (values.length - 1 - i)) + ',' + y(v) }).join(' ') }))))
+    }
     function table (rows) {
       return h('table', { className: 'table table-sm' }, h('tbody', null, rows.map(function (r) {
         return h('tr', { key: r[0] }, h('th', null, r[0]), h('td', null, r[1] === undefined || r[1] === '' ? '–' : r[1]))
@@ -132,19 +155,24 @@
 
     return h('div', { style: { maxWidth: '34rem' } },
       h('p', { role: 'status', className: 'fw-bold' }, message),
+      ((data && data.versionWarnings) || []).map(function (w) { return h('div', { key: w, className: 'alert alert-warning' }, w) }),
 
-      h('h5', null, 'Senden'),
+      h('h5', null, 'Transmission'),
       table([
-        ['Verbindung', online ? 'verbunden' : 'keine Daten'],
-        ['Sendet', yes(tx.transmitting)],
-        ['Software-Schalter', yes(tx.softwareTx)],
-        ['Hardware-Schalter erlaubt Senden', yes(tx.hardwareSwitch)],
-        ['Schiffsdaten gespeichert', yes(tx.stationDataProvided)]
+        ['Connection', online ? 'connected' : 'no data'],
+        ['Last data', data && typeof data.dataAge === 'number' ? data.dataAge + ' s ago' : undefined],
+        ['Transmitting', yes(tx.transmitting)],
+        ['Software TX switch', yes(tx.softwareTx)],
+        ['Hardware switch allows TX', yes(tx.hardwareSwitch)],
+        ['Transmitter module present', yes(tx.hardwarePresent)],
+        ['Station data stored', yes(tx.stationDataProvided)],
+        ['Last sent on channel A', lastSent('A')],
+        ['Last sent on channel B', lastSent('B')]
       ]),
-      button('Senden einschalten', function () { act('/tx', { value: true }, 'Schalter bestätigt.') }, 'primary', !online),
-      button('Senden ausschalten', function () { act('/tx', { value: false }, 'Schalter bestätigt.') }, 'secondary', !online),
+      button('Enable TX', function () { act('/tx', { value: true }, 'Switch confirmed.') }, 'primary', !online),
+      button('Disable TX', function () { act('/tx', { value: false }, 'Switch confirmed.') }, 'secondary', !online),
 
-      h('h5', { className: 'mt-3' }, 'Schiffsdaten'),
+      h('h5', { className: 'mt-3' }, 'Station data'),
       FIELDS.map(function (f) {
         var common = { className: f[0] === 'type' ? 'form-select' : 'form-control', name: f[0], value: form[f[0]], onChange: function (e) { set(f[0], e.target.value) } }
         var control = f[0] === 'type'
@@ -152,27 +180,35 @@
           : h('input', Object.assign(common, f[2]))
         return field(f[1], control, f[0])
       }),
-      button('Auf MAIANA speichern (startet neu)', function () {
-        if (window.confirm('Schiffsdaten auf der MAIANA speichern?')) act('/station', form, 'Gespeichert und nach Neustart geprüft.')
+      button('Save to MAIANA (restarts it)', function () {
+        if (window.confirm('Save the station data to the MAIANA?')) act('/station', form, 'Saved and verified after restart.')
       }, 'primary', !online),
-      button('Vom Gerät neu lesen', function () { act('/refresh', {}, 'Neu gelesen.') }, 'secondary', !data),
+      button('Read from device', function () { act('/refresh', {}, 'Data read.') }, 'secondary', !data),
+
+      h('h5', { className: 'mt-3' }, 'Radio interference'),
+      h('p', { className: 'text-muted' }, 'Noise floor near the antenna, one value every 30 s, last hour. Above ' + ((data && data.noiseLimit) || 64) + ' counts as interference.'),
+      h('table', { className: 'table table-sm' },
+        h('thead', null, h('tr', null, ['Channel', 'State', 'Now', 'Avg / max', 'High', 'History'].map(function (t) { return h('th', { key: t }, t) }))),
+        h('tbody', null, radio('A'), radio('B'))),
+      ((data && data.errors) || []).map(function (e) {
+        return h('div', { key: e.time + e.detail, className: 'alert alert-danger' }, 'Radio chip error ' + e.detail + ' at ' + new Date(e.time).toLocaleString('en-GB'))
+      }),
 
       h('h5', { className: 'mt-3' }, 'Hardware'),
       table([
         ['Hardware', system.hardwareRevision], ['Firmware', system.firmwareRevision],
-        ['Seriennummer', system.serialNumber], ['Prozessor', system.mcu],
-        ['Rauschpegel A', noise.A], ['Rauschpegel B', noise.B]
+        ['Serial number', system.serialNumber], ['Processor', system.mcu]
       ]),
 
-      h('h5', { className: 'mt-3' }, 'Plugin-Einstellungen'),
-      field('ID der seriellen Verbindung (leer = automatisch)',
+      h('h5', { className: 'mt-3' }, 'Plugin settings'),
+      field('Serial connection ID (empty = automatic)',
         h('input', { className: 'form-control', name: 'connectionId', value: connectionId, onChange: function (e) { setConnectionId(e.target.value) } }), 'connection'),
       h('label', { className: 'd-block mb-2' },
         h('input', { type: 'checkbox', className: 'form-check-input me-2', checked: noiseAlert, onChange: function (e) { setNoiseAlert(e.target.checked) } }),
-        'Vor Störungen an der Antenne warnen'),
-      button('Einstellungen speichern', function () {
+        'Warn about interference near the antenna'),
+      button('Save settings', function () {
         props.save(Object.assign({}, config, { connectionId: connectionId.trim(), noiseAlert: noiseAlert }))
-        setMessage('Einstellungen gespeichert.')
+        setMessage('Settings saved.')
       }, 'primary')
     )
   }

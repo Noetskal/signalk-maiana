@@ -2,33 +2,37 @@
 
 Signal K plugin for the MAIANA / MAIANA Blue AIS transponder. Replaces the OpenPlotter MAIANA app.
 
-## Voraussetzungen
-1. MAIANA am MacArthur HAT (UART0), 12V SW angeschlossen.
-2. UART0 im Betriebssystem aktiviert, serielle Konsole darauf abgeschaltet (`sudo raspi-config` -> Interface Options -> Serial Port: Login-Shell **Nein**, Hardware **Ja**). Auf dem Pi 5 zusätzlich `dtparam=uart0=on` in `/boot/firmware/config.txt`; das Gerät ist dann `/dev/ttyAMA0`.
-3. In Signal K eine Datenverbindung: NMEA 0183, seriell, 38400 Baud, ID `maiana`.
+## Requirements
+1. MAIANA connected to the MacArthur HAT (UART0), 12V SW connected.
+2. UART0 enabled and the serial login console disabled (`sudo raspi-config` -> Interface Options -> Serial Port: login shell **No**, hardware **Yes**). On a Pi 5 also add `dtparam=uart0=on` to `/boot/firmware/config.txt`; the device is then `/dev/ttyAMA0`.
+3. A Signal K data connection: NMEA 0183, serial, 38400 baud, ID `maiana`.
 
 ## Installation
     cd ~/.signalk
     npm install https://github.com/Noetskal/signalk-maiana.git
-Signal K neu starten, unter Server → Plugin Config das Plugin **MAIANA AIS** aktivieren. Status, Schalter und Schiffsdaten stehen direkt dort.
+Restart Signal K and enable **MAIANA AIS** under Server -> Plugin Config. Everything is shown there.
 
-Läuft Signal K im Container, muss `/dev/ttyAMA0` in den Container durchgereicht werden.
+If Signal K runs in a container, pass `/dev/ttyAMA0` through to it.
 
-## Sende-Schalter per PUT
+## TX switch via PUT
     curl -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
       -d '{"value": false}' \
       http://localhost:3000/signalk/v1/api/vessels/self/sensors/ais/maiana/softwareTx
-Die Antwort ist zunächst `PENDING`; `COMPLETED` mit 200 erst, wenn die MAIANA den Zustand bestätigt hat.
-Gesendet wird nur, wenn Software-Schalter, Hardware-Schalter und Schiffsdaten passen (`sensors.ais.maiana.transmitting`).
+The answer is `PENDING` at first; `COMPLETED` with 200 only after the MAIANA has confirmed the state.
+It only transmits if the software switch, the hardware switch and the station data all allow it (`sensors.ais.maiana.transmitting`).
 
-## Verhalten
-- Das Plugin schaltet das Senden nie selbst ein.
-- Nach dem Speichern wird die MAIANA neu gestartet (die Firmware liest die Daten zum Senden nur beim Start) und zurückgelesen.
-- Ein neues Gerät ohne Schiffsdaten bleibt nach dem ersten Speichern stumm, bis du das Senden einschaltest.
-- Kommen 90 s keine Meldungen, werden Schalterzustände als unbekannt (`null`) angezeigt.
+## Behaviour
+- The plugin never enables transmission by itself.
+- After saving, the MAIANA is restarted (the firmware reads the data for transmission only at boot) and read back.
+- A new device without station data stays silent after the first save until you enable TX.
+- After 90 s without data the switch states are shown as unknown (`null`).
 
-## Nicht enthalten
-Firmware-Update, Löschen der Schiffsdaten, Werksreset.
+## Radio interference
+The MAIANA reports the noise floor of both AIS channels every 30 s. Values above 64 raise a notification.
+The panel shows current, average and maximum of the last hour and a history chart. Radio chip errors are listed too.
 
-## Hinweis
-Senden darf nur, wer ein zulässiges Gerät und eine zugeteilte MMSI hat. MAIANA ist nicht auf Konformität geprüft.
+## Not included
+Firmware update, erasing station data, factory reset.
+
+## Note
+You may only transmit with a permitted device and an assigned MMSI. MAIANA is not tested for regulatory compliance.

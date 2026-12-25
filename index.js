@@ -1,12 +1,11 @@
 'use strict'
 const { Maiana } = require('./lib/device')
-const { VESSEL_TYPES } = require('./lib/protocol')
+const { VESSEL_TYPES, NOISE_LIMIT, NOISE_NONE, versionWarnings } = require('./lib/protocol')
 
 const BASE = 'sensors.ais.maiana'
 const TX_PATH = `${BASE}.softwareTx`
 const STALE_MS = 90000
 const POLL_MS = 30000
-const NOISE_LIMIT = 64 // same threshold as the OpenPlotter app
 
 function toBoolean (v) {
   if (v === true || v === 1 || v === 'on' || v === 'true') return true
@@ -70,6 +69,8 @@ module.exports = function (app) {
       notify('connection', null)
     }
     if (s.type === 'PAISYS') {
+      // A boot report: an earlier radio chip error no longer applies.
+      if (notified.error) notify('error', null)
       publish({ hardwareRevision: s.hardwareRevision, firmwareRevision: s.firmwareRevision, serialNumber: s.serialNumber, mcu: s.mcu })
     } else if (s.type === 'PAISTN') {
       publish(Object.fromEntries(['mmsi', 'name', 'callsign', 'vesselType', 'length', 'beam', 'portOffset', 'bowOffset']
@@ -77,9 +78,9 @@ module.exports = function (app) {
     } else if (s.type === 'PAITXCFG') {
       publish({ softwareTx: s.softwareTx, hardwareSwitch: s.hardwareSwitch, hardwarePresent: s.hardwarePresent, stationDataProvided: s.stationDataProvided, transmitting: s.transmitting })
     } else if (s.type === 'PAINF') {
-      publish({ [`noiseFloor.${s.channel}`]: s.noiseFloor })
+      publish({ [`noiseFloor.${s.channel}`]: s.noiseFloor === NOISE_NONE ? null : s.noiseFloor })
       if (options.noiseAlert !== false) {
-        notify(`noise${s.channel}`, s.noiseFloor > NOISE_LIMIT && s.noiseFloor < 255 ? `Possible interference near AIS antenna (channel ${s.channel})` : null)
+        notify(`noise${s.channel}`, s.noiseFloor > NOISE_LIMIT && s.noiseFloor !== NOISE_NONE ? `Possible interference near AIS antenna (channel ${s.channel})` : null)
       }
     } else if (s.type === 'PAITX') {
       publish({ [`lastTransmission.${s.channel}`]: s.messageType })
@@ -171,7 +172,18 @@ module.exports = function (app) {
   }
 
   plugin.registerWithRouter = function (router) {
-    const snapshot = () => ({ connectionId, serialIds, online, busy: device.busy, lastError, vesselTypes: VESSEL_TYPES, ...device.state })
+    const snapshot = () => ({
+      connectionId,
+      serialIds,
+      online,
+      busy: device.busy,
+      lastError,
+      vesselTypes: VESSEL_TYPES,
+      noiseLimit: NOISE_LIMIT,
+      dataAge: device.state.lastSeen ? Math.round((Date.now() - device.state.lastSeen) / 1000) : null,
+      versionWarnings: versionWarnings(device.state.system),
+      ...device.state
+    })
     const route = (method, path, action) => router[method](path, async (req, res) => {
       if (!device) return res.status(503).json({ message: 'Plugin is not enabled' })
       // Requiring JSON keeps other websites from posting forms to these routes.
