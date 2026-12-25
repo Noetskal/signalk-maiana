@@ -75,6 +75,17 @@ test('Pi 4: the Bluetooth port is refused', (t) => {
   assert.match(steps(r.access), /serial0/)
 })
 
+test('in a container the Pi is found via cpuinfo and the steps name the host', (t) => {
+  const files = { '/run/.containerenv': '', '/proc/cpuinfo': 'processor\t: 0\nModel\t\t: Raspberry Pi 5 Model B Rev 1.0\n', '/proc/cmdline': 'console=ttyAMA0,115200' }
+  const missing = run(t, { files, settings: settings() })
+  assert.equal(missing.uart.status, 'fail')
+  assert.match(steps(missing.uart), /--device \/dev\/ttyAMA0/)
+  assert.match(steps(missing.console), /On the host/)
+  const passed = run(t, { files: { ...files, '/dev/ttyMAIANA': '' }, settings: settings(connection({ device: '/dev/ttyMAIANA' })) })
+  assert.equal(passed.uart, undefined)
+  assert.equal(passed.access.status, 'ok')
+})
+
 test('connection problems are named', (t) => {
   const check = (s, connectionId) => run(t, { settings: s, connectionId }).connection
   assert.match(steps(check(settings())), /Data -> Connections/)
